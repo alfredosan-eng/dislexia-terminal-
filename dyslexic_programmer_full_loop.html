@@ -1,0 +1,247 @@
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+.wrap{padding:1.5rem 0;display:flex;flex-direction:column;align-items:center;gap:14px}
+.window{width:100%;max-width:620px;border-radius:10px;overflow:hidden;border:1px solid #2a2a4a}
+.titlebar{background:#1e1e3a;padding:10px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #1a1a3a}
+.dot{width:12px;height:12px;border-radius:50%}
+.dot.r{background:#ff5f57}.dot.y{background:#ffbd2e}.dot.g{background:#27c93f}
+.wintitle{flex:1;text-align:center;font-family:'JetBrains Mono',monospace;font-size:11px;color:#444;margin-right:36px}
+.screen{background:#0d0d1a;padding:16px 18px;height:300px;overflow-y:auto;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.9;color:#c9c9e0}
+.screen div{min-height:1.2em}
+.pr{color:#7b7bff}
+.err{color:#ff6060;text-decoration:underline wavy #ff5555 1px}
+.ok{color:#27c93f}
+.warn{color:#ff9944;font-style:italic}
+.comment{color:#363656;font-style:italic}
+.eb{color:#ff7070;border-left:2px solid #ff4040;padding-left:8px;margin:1px 0}
+.cursor{display:inline-block;width:8px;height:13px;background:#7b7bff;vertical-align:middle;animation:blink .8s step-end infinite;margin-left:1px}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+.statusbar{background:#10102a;padding:5px 14px;display:flex;gap:16px;border-top:1px solid #1a1a3a;font-family:'JetBrains Mono',monospace;font-size:11px;color:#3a3a5a}
+.s-ok{color:#27c93f}.s-err{color:#ff5555}
+.mood-wrap{display:flex;align-items:center;gap:10px;max-width:620px;width:100%;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--color-text-secondary)}
+.mood-bg{flex:1;height:6px;background:#1e1e3a;border-radius:3px;overflow:hidden}
+.mood-fill{height:6px;border-radius:3px;transition:width 0.4s ease,background 0.5s ease}
+.shake{animation:shake .45s ease-in-out}
+@keyframes shake{0%,100%{transform:translateX(0)}10%{transform:translateX(-6px)}25%{transform:translateX(5px)}40%{transform:translateX(-4px)}55%{transform:translateX(3px)}70%{transform:translateX(-2px)}85%{transform:translateX(1px)}}
+</style>
+
+<div class="wrap">
+  <div class="window" id="win">
+    <div class="titlebar">
+      <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
+      <div class="wintitle">dislexia.py — bash — 80x24</div>
+    </div>
+    <div class="screen" id="scr"></div>
+    <div class="statusbar">
+      <span>UTF-8</span>
+      <span id="stmode">NORMAL</span>
+      <span id="ststat" class="s-ok">OK</span>
+      <span style="margin-left:auto" id="sttry">inicio</span>
+    </div>
+  </div>
+  <div class="mood-wrap">
+    <span style="font-size:11px">frustracion:</span>
+    <div class="mood-bg"><div class="mood-fill" id="mfill" style="width:5%;background:#27c93f"></div></div>
+    <span id="mlabel" style="min-width:110px;font-size:11px;color:#27c93f">tranquilo</span>
+  </div>
+</div>
+
+<script>
+const scr=document.getElementById('scr');
+const win=document.getElementById('win');
+const mFill=document.getElementById('mfill');
+const mLabel=document.getElementById('mlabel');
+const stStat=document.getElementById('ststat');
+const stTry=document.getElementById('sttry');
+const stMode=document.getElementById('stmode');
+const PROMPT='<span class="pr">user@terminal:~$ </span>';
+
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+
+let tLines=[];
+let curChars=[];
+let curHasPrompt=false;
+let tActive=false;
+
+function esc(ch){
+  if(ch==='<')return '&lt;';
+  if(ch==='>')return '&gt;';
+  if(ch==='&')return '&amp;';
+  return ch;
+}
+
+function toHtml(chars){
+  let html='',inE=false;
+  for(const {ch,err} of chars){
+    if(err&&!inE){html+='<span class="err">';inE=true;}
+    else if(!err&&inE){html+='</span>';inE=false;}
+    html+=esc(ch);
+  }
+  if(inE)html+='</span>';
+  return html;
+}
+
+function render(){
+  let html=tLines.map(l=>`<div>${l}</div>`).join('');
+  if(tActive){
+    const pre=curHasPrompt?PROMPT:'';
+    html+=`<div>${pre}${toHtml(curChars)}<span class="cursor"></span></div>`;
+  }
+  scr.innerHTML=html;
+  scr.scrollTop=scr.scrollHeight;
+}
+
+function commitLine(){
+  const pre=curHasPrompt?PROMPT:'';
+  tLines.push(pre+toHtml(curChars));
+  curChars=[];curHasPrompt=false;tActive=false;
+  if(tLines.length>70)tLines=tLines.slice(-55);
+}
+
+function addLine(html){
+  if(tActive)commitLine();
+  tLines.push(html);
+  render();
+}
+
+function newPrompt(){
+  if(tActive)commitLine();
+  curHasPrompt=true;curChars=[];tActive=true;
+  render();
+}
+
+function enter(){
+  commitLine();render();
+}
+
+async function type(text,delay,isErr){
+  delay=delay||88;isErr=isErr||false;
+  stMode.textContent='INSERT';
+  for(const ch of text){
+    curChars.push({ch,err:isErr});
+    render();
+    await sleep(delay+Math.random()*50-10);
+  }
+}
+
+async function del(n,delay){
+  delay=delay||58;
+  stMode.textContent='DELETE';
+  for(let i=0;i<n;i++){
+    if(curChars.length>0)curChars.pop();
+    render();
+    await sleep(delay+Math.random()*30);
+  }
+}
+
+function setMood(pct){
+  mFill.style.width=pct+'%';
+  if(pct<30){mFill.style.background='#27c93f';mLabel.textContent='tranquilo';mLabel.style.color='#27c93f';}
+  else if(pct<55){mFill.style.background='#ffbd2e';mLabel.textContent='inquieto...';mLabel.style.color='#ffbd2e';}
+  else if(pct<75){mFill.style.background='#ff8c00';mLabel.textContent='frustrado >:(';mLabel.style.color='#ff8c00';}
+  else if(pct<90){mFill.style.background='#ff4040';mLabel.textContent='muy frustrado!';mLabel.style.color='#ff4040';}
+  else{mFill.style.background='#ff0040';mLabel.textContent='!! COLAPSO !!';mLabel.style.color='#ff0040';}
+}
+
+function shake(){
+  win.classList.remove('shake');
+  void win.offsetWidth;
+  win.classList.add('shake');
+}
+
+async function run(){
+  tLines=[];curChars=[];curHasPrompt=false;tActive=false;
+  setMood(5);
+  stStat.textContent='OK';stStat.className='s-ok';
+  stMode.textContent='NORMAL';stTry.textContent='inicio';
+  render();
+
+  addLine('<span class="comment"># python3 dislexia.py</span>');
+  addLine('');
+  await sleep(600);
+
+  // === intento 1: Wrold ===
+  stTry.textContent='intento 1/4';
+  newPrompt();
+  await type('echo "Hello ');
+  await sleep(180);
+  await type('Wrold"',100,true);
+  await sleep(650);
+  enter();
+  stStat.textContent='ERROR';stStat.className='s-err';
+  addLine('<span class="eb">bash: Wrold: command not found</span>');
+  setMood(22);stMode.textContent='NORMAL';
+  await sleep(900);
+
+  // === intento 2: Wolrd ===
+  stTry.textContent='intento 2/4';
+  newPrompt();
+  await type('echo "Hello ');
+  await sleep(240);
+  await type('Wolrd"',108,true);
+  await sleep(750);
+  enter();
+  shake();
+  stStat.textContent='ERROR';stStat.className='s-err';
+  addLine('<span class="eb">bash: Wolrd: command not found</span>');
+  addLine('<span class="warn">[ error de procesamiento: la mente se siente cansada ]</span>');
+  setMood(50);stMode.textContent='NORMAL';
+  await sleep(1000);
+
+  // === intento 3: Wodrl ===
+  stTry.textContent='intento 3/4';
+  newPrompt();
+  await type('echo "Hello ');
+  await sleep(350);
+  await type('Wodrl"',118,true);
+  await sleep(900);
+  enter();
+  shake();
+  await sleep(250);shake();
+  stStat.textContent='FAIL';stStat.className='s-err';
+  addLine('<span class="eb">bash: Wodrl: command not found</span>');
+  addLine('<span class="eb">error: intento 3 fallido — respira.</span>');
+  setMood(78);stMode.textContent='NORMAL';
+  await sleep(1100);
+
+  // === intento 4: Wrodl — colapso ===
+  stTry.textContent='intento 4/4';
+  newPrompt();
+  await type('echo "Hello ');
+  await sleep(500);
+  await type('Wrodl"',126,true);
+  await sleep(1100);
+  enter();
+  shake();await sleep(200);shake();await sleep(200);shake();
+  stStat.textContent='!! FAIL !!';stStat.className='s-err';
+  addLine('<span class="eb">bash: Wrodl: command not found</span>');
+  addLine('<span class="eb">bash: Wrold / Wolrd / Wodrl / Wrodl — ninguno funciona</span>');
+  setMood(95);stMode.textContent='NORMAL';
+  addLine('');
+  addLine('<span class="warn">[ pausa. 30 segundos. respirar. se que se hacerlo. ]</span>');
+  addLine('');
+  await sleep(2000);
+
+  // === solucion simplificada: echo "Hi" ===
+  stTry.textContent='solucion';
+  stStat.textContent='OK';stStat.className='s-ok';
+  newPrompt();
+  await type('echo "Hi"',105);
+  await sleep(550);
+  enter();
+  addLine('<span class="ok">Hi</span>');
+  addLine('<span class="ok">[ funciona. simple. hoy fue suficiente. ]</span>');
+  setMood(15);stMode.textContent='NORMAL';
+  await sleep(400);
+
+  // prompt idle antes de loop
+  newPrompt();
+  render();
+  await sleep(3500);
+  run();
+}
+
+run();
+</script>
