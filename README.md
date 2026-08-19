@@ -1,3 +1,9 @@
+# 🚀 dislexia intentando escribir un comando simple:
+
+[![Ver Aplicación en Vivo](https://img.shields. strata/badge/¡PROBAR_SIMULADOR!-3b82f6?style=for-the-badge&logo=googlechrome&logoColor=white)](https://alfredosan-eng.github.io/dislexia-terminal-/dyslexic_programmer_full_loop.html)
+
+> **Instrucciones:** Haz clic en el botón superior para ejecutar la simulación interactiva en tu navegador.
+
 # dislexia.py
 
 Una simulación de terminal que visualiza la experiencia de un programador con dislexia intentando escribir un comando simple: `echo "Hello World"`.
